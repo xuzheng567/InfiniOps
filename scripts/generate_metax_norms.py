@@ -10,7 +10,7 @@ import torch
 import triton
 from ninetoothed.compiler import CompileRequest, DEFAULT_COMPILER
 from ninetoothed.compiler.runtime import _binding_value
-from metax_aot import runtime_signature
+from metax_aot import runtime_signature, scratch_arguments
 
 
 def arrangement(x, residual, weight, epsilon, output):
@@ -95,6 +95,9 @@ def generate(output_dir):
                 raise RuntimeError(f"Unsupported MetaX norm native ABI: {argument}={dtype}")
             declarations.append(f"  {ctype} arg{index} = {value};")
             parameters.append(f"&arg{index}")
+        for scratch in scratch_arguments(compiled):
+            declarations.append(f"  void* {scratch} = nullptr;")
+            parameters.append(f"&{scratch}")
         if "ROWS" not in native or "epsilon" not in native:
             raise RuntimeError("Runtime rows/epsilon were unexpectedly specialized")
         data = ",".join(str(b) for b in binary)

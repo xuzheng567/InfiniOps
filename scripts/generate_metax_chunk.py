@@ -8,7 +8,7 @@ import sys
 import torch
 from ninetoothed.compiler import DEFAULT_COMPILER
 from ninetoothed.compiler.runtime import _binding_value
-from metax_aot import runtime_signature
+from metax_aot import runtime_signature, scratch_arguments
 
 
 def generate(output_dir):
@@ -34,6 +34,9 @@ def generate(output_dir):
             ctype = "const void*" if dtype.startswith("*") else {"i32":"int", "fp32":"float"}[dtype]
             body.append(f"  {ctype} a{i} = {expressions[n]};")
             args.append(f"&a{i}")
+        for scratch in scratch_arguments(kernel):
+            body.append(f"  void* {scratch} = nullptr;")
+            args.append(f"&{scratch}")
         binary = kernel.asm["mcfatbin"]
         declarations.append(f'''
 alignas(16) static const unsigned char data_{name}[] = {{{','.join(str(b) for b in binary)}}};
