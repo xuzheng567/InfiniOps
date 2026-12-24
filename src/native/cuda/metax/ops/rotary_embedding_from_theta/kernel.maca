@@ -1,0 +1,61 @@
+#include "native/cuda/metax/ops/rotary_embedding_from_theta/kernel.h"
+
+#include <cuda_bf16.h>
+#include <maca.h>
+
+#include <cstddef>
+#include <stdexcept>
+#include <string>
+
+namespace infini::ops {
+namespace {
+
+constexpr unsigned kThreads = 256;
+using BFloat = __maca_bfloat16;
+
+__device__ float RoundBf16(float value) {
+  return __bfloat162float(__float2bfloat16(value));
+}
+
+__global__ void RotateFromTheta(BFloat* values, const int64_t* positions,
+                                size_t pair_count, size_t heads,
+                                size_t head_dim, size_t active_pairs,
+                                float theta) {
+  const size_t index = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index >= pair_count) return;
+
+  const size_t pair = index % active_pairs;
+  const size_t head = index / active_pairs;
+  const float inverse_frequency = 1.0f / powf(theta, 2.0f * pair / head_dim);
+  const float angle = static_cast<float>(positions[head / heads]) * inverse_frequency;
+  const float cosine = RoundBf16(cosf(angle));
+  const float sine = RoundBf16(sinf(angle));
+  const size_t offset = head * head_dim + pair;
+  const size_t other = offset + head_dim / 2;
+  const float left = __bfloat162float(values[offset]);
+  const float right = __bfloat162float(values[other]);
+  values[offset] = __float2bfloat16(RoundBf16(left * cosine) - RoundBf16(right * sine));
+  values[other] = __float2bfloat16(RoundBf16(right * cosine) + RoundBf16(left * sine));
+}
+
+}  // namespace
+
+void Operator<RotaryEmbeddingFromTheta, Device::Type::kMetax>::operator()(
+    const Tensor positions, Tensor query, int64_t rotary_dim, float theta) const {
+  const size_t heads = query.size(1);
+  const size_t active_pairs = static_cast<size_t>(rotary_dim) / 2;
+  const size_t pair_count = query.size(0) * heads * active_pairs;
+  if (pair_count == 0) return;
+  const auto blocks = (pair_count + kThreads - 1) / kThreads;
+  RotateFromTheta<<<blocks, kThreads, 0, static_cast<mcStream_t>(stream_)>>>(
+      static_cast<BFloat*>(query.data()),
+      static_cast<const int64_t*>(positions.data()), pair_count, heads,
+      query.size(2), active_pairs, theta);
+  const auto status = mcGetLastError();
+  if (status != mcSuccess) {
+    throw std::runtime_error("MetaX rotary embedding failed: " +
+                             std::to_string(status));
+  }
+}
+
+}  // namespace infini::ops
