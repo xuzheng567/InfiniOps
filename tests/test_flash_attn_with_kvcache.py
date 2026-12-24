@@ -290,7 +290,11 @@ def test_flash_attn_with_kvcache_dense(
     expected_v_cache = v_cache.clone()
     actual_k_cache = k_cache.clone()
     actual_v_cache = v_cache.clone()
-    if device in ("musa", "mlu"):
+    # The MetaX Python wrapper does not expose return_softmax_lse; use the
+    # independent reference to validate both native outputs and cache writes.
+    if device in ("musa", "mlu") or (
+        device == "cuda" and "metax" in torch.__version__
+    ):
         expected, expected_softmax_lse = _reference_flash_attn_with_kvcache(
             q,
             expected_k_cache,
@@ -439,8 +443,10 @@ def test_flash_attn_with_kvcache_scalar_seqlens_with_cache_batch_idx(
     if device == "cuda" and implementation_index == 0:
         pytest.skip("Iluvatar native provider requires tensor cache lengths")
 
-    q = torch.randn((2, 1, 4, 60), dtype=torch.float16, device=device)
-    k_cache = torch.randn((3, 8, 2, 60), dtype=torch.float16, device=device)
+    # The shared operator contract requires head dimensions divisible by 8.
+    # Exercise batch-index remapping with a supported dimension.
+    q = torch.randn((2, 1, 4, 64), dtype=torch.float16, device=device)
+    k_cache = torch.randn((3, 8, 2, 64), dtype=torch.float16, device=device)
     v_cache = torch.randn_like(k_cache)
     cache_batch_idx = torch.tensor((2, 0), dtype=torch.int32, device=device)
     # Dao's scalar wrapper sizes by cache batch, so use the query-batch tensor

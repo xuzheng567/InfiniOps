@@ -44,7 +44,7 @@ def test_fused_add_rms_norm(
     rtol,
     atol,
 ):
-    if implementation_index == 9 and shape[-1] > 1024:
+    if implementation_index == 9 and "metax" not in torch.__version__ and shape[-1] > 1024:
         pytest.skip("NineToothed FusedAddRmsNorm is a row fast path")
 
     input = randn_strided(shape, input_strides, dtype=dtype, device=device)

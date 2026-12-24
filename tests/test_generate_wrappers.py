@@ -27,6 +27,34 @@ def test_temporary_nz_matmul_operators_are_cpp_only():
     assert module._generates_public_api("matmul")
 
 
+def test_ninetoothed_providers_follow_enabled_device(monkeypatch, tmp_path):
+    module = _load_generator_module()
+    source = pathlib.Path(__file__).resolve().parents[1] / "src"
+    monkeypatch.setattr(module, "_SRC_DIR", source)
+    monkeypatch.setattr(module, "_BASE_DIR", source / "base")
+    monkeypatch.setattr(module, "_GENERATION_DIR", tmp_path / "generated")
+    off = module._get_all_ops(["metax"])
+    assert all(
+        not impl.path.is_relative_to(source / "ninetoothed")
+        for implementations in off.values()
+        for impl in implementations
+    )
+    for device, expected in (("metax", "metax/ops"), ("nvidia", "ops")):
+        enabled = module._get_all_ops([device], with_ninetoothed=True)
+        for name in ("rms_norm", "fused_add_rms_norm"):
+            paths = {
+                impl.path for impl in enabled[name]
+                if impl.path.is_relative_to(source / "ninetoothed")
+            }
+            assert len(paths) == 1
+            assert next(iter(paths)).is_relative_to(source / "ninetoothed" / expected)
+        gdn_paths = {
+            impl.path for impl in enabled["chunk_gated_delta_rule"]
+            if impl.path.is_relative_to(source / "ninetoothed")
+        }
+        assert len(gdn_paths) == (1 if device == "metax" else 0)
+
+
 def test_generated_dispatch_keeps_scalar_and_optional_tensor_overloads_distinct(
     monkeypatch, tmp_path
 ):

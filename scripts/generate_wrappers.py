@@ -2050,6 +2050,15 @@ def _get_all_ops(
 
     impl_headers_by_operator = _index_impl_headers(impl_roots, scan_dirs)
     excluded_headers = set()
+    if not with_ninetoothed:
+        excluded_headers.add((_SRC_DIR / "ninetoothed").resolve())
+    else:
+        # Legacy NineToothed providers under ops/ target NVIDIA; MetaX
+        # providers have their own generated MACA binaries and native launcher.
+        if "nvidia" not in devices:
+            excluded_headers.add((_SRC_DIR / "ninetoothed/ops").resolve())
+        if "metax" not in devices:
+            excluded_headers.add((_SRC_DIR / "ninetoothed/metax").resolve())
     if not with_native_flash:
         # The pinned FA2 and MLA providers under these two directories are
         # compiled only into the `infiniops_native_flash` object library

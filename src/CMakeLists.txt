@@ -213,6 +213,16 @@ if(WITH_NINETOOTHED)
     set(_ninetoothed_generator_args
         "${PROJECT_SOURCE_DIR}/scripts/generate_ninetoothed_ops.py"
         --output-dir "${_ninetoothed_output_dir}")
+    set(_ninetoothed_devices "")
+    if(WITH_NVIDIA)
+        list(APPEND _ninetoothed_devices nvidia)
+    endif()
+    if(WITH_METAX)
+        list(APPEND _ninetoothed_devices metax)
+    endif()
+    if(_ninetoothed_devices)
+        list(APPEND _ninetoothed_generator_args --devices ${_ninetoothed_devices})
+    endif()
 
     execute_process(
         COMMAND "${_ninetoothed_python}" ${_ninetoothed_generator_args}

@@ -47,7 +47,7 @@ def _load_op_module(op):
     return module
 
 
-def generate(ops, *, output_dir):
+def generate(ops, *, output_dir, devices=("nvidia",)):
     op_modules = _find_op_modules()
     unknown_ops = tuple(op for op in ops if op not in op_modules)
 
@@ -58,11 +58,22 @@ def generate(ops, *, output_dir):
     shutil.rmtree(output_dir, ignore_errors=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    for op in ops:
-        module = _load_op_module(op)
-        module.build(output_dir)
+    if "nvidia" in devices:
+        for op in ops:
+            module = _load_op_module(op)
+            module.build(output_dir)
 
-    sources = _build_manifest(output_dir)
+    extra_sources = []
+    if "metax" in devices:
+        from generate_metax_norms import generate as generate_metax
+
+        extra_sources = generate_metax(output_dir)
+        from generate_metax_gdn import generate as generate_gdn
+        extra_sources += generate_gdn(output_dir)
+        from generate_metax_chunk import generate as generate_chunk
+        extra_sources += generate_chunk(output_dir)
+
+    sources = sorted(set(_build_manifest(output_dir) + extra_sources))
     _write_cmake_manifest(output_dir, sources)
 
     return sources
@@ -74,13 +85,14 @@ def _parse_args():
     )
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--ops", nargs="+", default=tuple(_find_op_modules()))
+    parser.add_argument("--devices", nargs="+", choices=("nvidia", "metax"), default=("nvidia",))
 
     return parser.parse_args()
 
 
 def main():
     args = _parse_args()
-    generate(args.ops, output_dir=args.output_dir)
+    generate(args.ops, output_dir=args.output_dir, devices=args.devices)
 
 
 if __name__ == "__main__":

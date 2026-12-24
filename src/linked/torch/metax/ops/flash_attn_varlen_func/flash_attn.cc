@@ -1,6 +1,8 @@
 #include "linked/torch/metax/ops/flash_attn_varlen_func/flash_attn.h"
 
 #include <ATen/core/Generator.h>
+#include <ATen/ops/empty.h>
+#include <c10/util/Exception.h>
 
 #include "linked/torch/ops/flash_attn_varlen_func.h"
 #include "torch/metax/c10.h"
@@ -31,13 +33,21 @@ struct FlashAttnVarlen : C10<Device::Type::kMetax> {
       bool causal, int window_size_left, int window_size_right, float softcap,
       bool return_softmax, std::optional<at::Generator> generator) {
     std::optional<at::Tensor> flash_attn_mars_ext;
-    return ::mha_varlen_fwd(q, k, v, out, cu_seqlens_q, cu_seqlens_k, seqused_k,
+    auto result = ::mha_varlen_fwd(q, k, v, out, cu_seqlens_q, cu_seqlens_k, seqused_k,
                             leftpad_k, block_table, alibi_slopes, max_seqlen_q,
                             max_seqlen_k, dropout_p, softmax_scale,
                             zero_tensors, causal, window_size_left,
                             window_size_right, softcap, return_softmax,
                             generator, flash_attn_mars_ext,
                             /*return_max_logit=*/false);
+    // MetaX returns out, q, k, v, out_padded, lse, dmask, rng_state,
+    // and max_logit. The shared linked adapter expects out, lse, dmask.
+    TORCH_CHECK(result.size() >= 7,
+                "MetaX FlashAttention returned an unsupported output layout");
+    // The vendor omits the dropout mask for inference, while InfiniOps
+    // represents that output as a defined, empty tensor.
+    auto mask = result[6].defined() ? result[6] : at::empty({0}, q.options());
+    return {result[0], result[5], mask};
   }
 };
 

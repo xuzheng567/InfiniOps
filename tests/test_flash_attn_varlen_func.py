@@ -184,7 +184,9 @@ def test_flash_attn_varlen_func(
     torch.testing.assert_close(out, expected, rtol=rtol, atol=atol)
 
     if return_attn_probs:
-        if device == "mlu":
+        # MetaX exposes CUDA tensors but does not build ATen's FlashAttention.
+        is_metax = device == "cuda" and "metax" in torch.__version__
+        if device == "mlu" or is_metax:
             expected_softmax_lse = _reference_varlen_softmax_lse(
                 q,
                 k,
@@ -222,8 +224,10 @@ def test_flash_attn_varlen_func(
                 q_lens,
             )
         torch.testing.assert_close(softmax_lse, expected_softmax_lse)
-        if device == "cuda":
+        if device == "cuda" and not is_metax:
             torch.testing.assert_close(s_dmask, expected_auxiliary[4])
+        else:
+            assert s_dmask.numel() == 0
 
 
 @pytest.mark.parametrize("causal", (False, True))
