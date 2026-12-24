@@ -1,0 +1,79 @@
+[
+  {
+    "repo": "InfiniOps",
+    "base": "5c597e4b09d6717fb17727d6232eb410e6a0879f",
+    "old": "e4ebc96ff164045f49a43bc1c3cec1211fee3095",
+    "new": "362777548d8acb108c1e022ab111c988e50718a0",
+    "code_paths": [
+      "CMakeLists.txt",
+      "examples/ninetoothed_metax_gdn/chunk.py",
+      "examples/ninetoothed_metax_gdn/chunk_nt.py",
+      "examples/ninetoothed_metax_gdn/kernels.py",
+      "examples/ninetoothed_metax_gemv/check.py",
+      "examples/ninetoothed_metax_gemv/export_kernels.py",
+      "examples/ninetoothed_metax_gemv/interpose.cpp",
+      "scripts/generate_metax_chunk.py",
+      "scripts/generate_metax_gdn.py",
+      "scripts/generate_metax_norms.py",
+      "scripts/generate_ninetoothed_ops.py",
+      "scripts/generate_wrappers.py",
+      "src/CMakeLists.txt",
+      "src/linked/torch/metax/ops/flash_attn_varlen_func/flash_attn.cc",
+      "src/ninetoothed/metax/gdn.h",
+      "src/ninetoothed/metax/norms.h",
+      "src/ninetoothed/metax/norms_runtime.cc",
+      "src/ninetoothed/metax/norms_runtime.h",
+      "src/ninetoothed/metax/ops/chunk_gated_delta_rule/kernel.h",
+      "src/ninetoothed/metax/ops/fused_add_rms_norm/kernel.h",
+      "src/ninetoothed/metax/ops/rms_norm/kernel.h",
+      "tests/test_flash_attn_varlen_func.py",
+      "tests/test_flash_attn_with_kvcache.py",
+      "tests/test_fused_add_rms_norm.py",
+      "tests/test_generate_wrappers.py",
+      "tests/test_metax_ninetoothed_gdn.py",
+      "tests/test_metax_ninetoothed_norm.py"
+    ],
+    "materials": [
+      "README.md",
+      "REFERENCE.md",
+      "docs/build.md",
+      "docs/contest/2026-autumn/midterm/README.md",
+      "docs/contest/2026-autumn/midterm/build_report.py",
+      "docs/contest/2026-autumn/midterm/results.json",
+      "docs/contest/2026-autumn/midterm/\u4f60\u8bf4\u7684\u90fd_\u4e5d\u9f7f\u5f00\u53d1\u8d5b\u9053_\u4e2d\u671f\u62a5\u544a.pdf",
+      "examples/ninetoothed_metax_gdn/README.md",
+      "examples/ninetoothed_metax_gdn/chunk-experiment.md",
+      "examples/ninetoothed_metax_gdn/chunk-model.md",
+      "examples/ninetoothed_metax_gdn/compiler-headroom.md",
+      "examples/ninetoothed_metax_gemv/README.md"
+    ],
+    "source_blobs_identical": true
+  },
+  {
+    "repo": "InfiniLM",
+    "base": "3a630d18024f781d58450ada534c9318ac3c04f9",
+    "old": "969b25e57d68ae61b35b4dc8bd6887bb89700719",
+    "new": "054f8c51a15288bb6cdb1dadc6cdf01ee8bcbf75",
+    "code_paths": [
+      "python/infinilm/_core/lib/__init__.py",
+      "test/runtime/test_import_shutdown.py"
+    ],
+    "materials": [
+      "REFERENCE.md"
+    ],
+    "source_blobs_identical": true
+  },
+  {
+    "repo": "ninetoothed",
+    "base": "4295e9c767805b619418f9ab8d0692f186772b1b",
+    "old": "fa6b36109da88cf62ce1d8dc84d1c539f4cc5d6b",
+    "new": "07f85d99d75ab503127b652136c1d58c996259a6",
+    "code_paths": [
+      "src/ninetoothed/backends/emitters/triton.py"
+    ],
+    "materials": [
+      "REFERENCE.md"
+    ],
+    "source_blobs_identical": true
+  }
+]
