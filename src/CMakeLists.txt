@@ -474,6 +474,7 @@ if(WITH_METAX)
     set_source_files_properties(${METAX_SOURCES} PROPERTIES LANGUAGE CXX)
     set_property(SOURCE
         native/cuda/metax/ops/rms_norm/normalize_then_scale.maca
+        native/cuda/metax/ops/rotary_embedding_from_theta/kernel.maca
         APPEND PROPERTY COMPILE_OPTIONS -O2 -ffp-contract=off)
 
     target_compile_definitions(infiniops PRIVATE WITH_METAX=1)
