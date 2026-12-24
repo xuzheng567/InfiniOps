@@ -13,10 +13,24 @@
 namespace infini::ops {
 
 template <>
+#ifdef WITH_METAX
+class Operator<RmsNorm, Device::Type::kMetax, 9> : public RmsNorm {
+#else
 class Operator<RmsNorm, Device::Type::kNvidia, 9> : public RmsNorm {
+#endif
  public:
   using RmsNorm::RmsNorm;
   using RmsNorm::operator();
+
+#ifdef WITH_METAX
+  static bool supports(const Tensor input, const Tensor weight, float,
+                       const Tensor out) {
+    return RmsNorm::Valid(input, weight, out) && input.ndim() >= 2 &&
+           input.ndim() <= 4 && input.size(-1) <= 8192 &&
+           input.dtype() == weight.dtype() &&
+           ninetoothed::DataTypeIndex(input.dtype()) >= 0;
+  }
+#endif
 
   void operator()(const Tensor input, const Tensor weight, float eps,
                   Tensor out) const override {
