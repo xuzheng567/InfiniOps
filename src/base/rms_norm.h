@@ -11,7 +11,10 @@ namespace infini::ops {
 
 class RmsNorm : public Operator<RmsNorm> {
  public:
-  static constexpr bool kAutomaticDefault = true;
+  static Config DefaultConfig(Device::Type dev_type) {
+    if (TuningManager::Instance().IsEnabled()) return Config{};
+    return Operator<RmsNorm>::DefaultConfig(dev_type);
+  }
 
   static bool Valid(const Tensor input, const Tensor weight, const Tensor out) {
     return input.ndim() != 0 && input.shape() == out.shape() &&
