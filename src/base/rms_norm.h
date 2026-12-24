@@ -11,6 +11,8 @@ namespace infini::ops {
 
 class RmsNorm : public Operator<RmsNorm> {
  public:
+  static constexpr bool kAutomaticDefault = true;
+
   static bool Valid(const Tensor input, const Tensor weight, const Tensor out) {
     return input.ndim() != 0 && input.shape() == out.shape() &&
            input.size(-1) != 0 && weight.ndim() == 1 &&
