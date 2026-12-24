@@ -8,6 +8,7 @@ import sys
 import torch
 from ninetoothed.compiler import DEFAULT_COMPILER
 from ninetoothed.compiler.runtime import _binding_value
+from metax_aot import runtime_signature
 
 
 def generate(output_dir):
@@ -26,7 +27,7 @@ def generate(output_dir):
     manifest = {"precision": "FP16 matrix operands; split-FP16 state update; FP32 accumulation/state", "chunk": 32, "kernels": {}}
     params = "const GdnArgs& p, void* qn, void* kn, void* cum, void* inverse, void* rhs, void* combined, void* stream"
     def export(name, kernel, expressions, grid, identifier):
-        signature = {n:t for n,t in kernel.src.signature.items() if n not in kernel.src.constants}
+        signature = runtime_signature(kernel)
         body, args = [], []
         for i,(n,dtype) in enumerate(signature.items()):
             if n not in expressions: raise RuntimeError(f"Unmapped chunk ABI: {name}:{n}:{dtype}")

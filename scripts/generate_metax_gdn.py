@@ -11,6 +11,7 @@ import torch
 import triton
 from ninetoothed.compiler import CompileRequest, DEFAULT_COMPILER
 from ninetoothed.compiler.runtime import _binding_value
+from metax_aot import runtime_signature
 
 
 def generate(output_dir):
@@ -29,7 +30,7 @@ def generate(output_dir):
 
     def export(name, compiled, expressions, grid, identifier, parameters):
         binary = compiled.asm["mcfatbin"]
-        signature = {n: t for n, t in compiled.src.signature.items() if n not in compiled.src.constants}
+        signature = runtime_signature(compiled)
         args, body = [], []
         for i, (n, dtype) in enumerate(signature.items()):
             if n not in expressions:

@@ -10,6 +10,7 @@ import torch
 import triton
 from ninetoothed.compiler import CompileRequest, DEFAULT_COMPILER
 from ninetoothed.compiler.runtime import _binding_value
+from metax_aot import runtime_signature
 
 
 def arrangement(x, residual, weight, epsilon, output):
@@ -75,7 +76,7 @@ def generate(output_dir):
         compiled = kernel.run(*args, BLOCK=8192, grid=(warm_rows,), num_warps=4,
                               num_stages=1, warmup=True)
         binary = compiled.asm["mcfatbin"]
-        native = {n: t for n, t in compiled.src.signature.items() if n not in compiled.src.constants}
+        native = runtime_signature(compiled)
         values = dict(zip((b.name for b in bindings), args))
         expressions = {"x": "input", "residual": "residual", "weight": "weight",
                        "epsilon": "epsilon", "output": "output", "ROWS": "rows"}
