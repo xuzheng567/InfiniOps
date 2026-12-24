@@ -2,12 +2,36 @@
 #define INFINI_OPS_BASE_RMS_NORM_H_
 
 #include <cstddef>
+#include <memory>
 #include <vector>
 
 #include "operator.h"
 #include "tensor.h"
 
 namespace infini::ops {
+
+class RmsNormConfig final : public Config {
+ public:
+  enum class Mode { Default, NormalizeThenScale };
+
+  explicit RmsNormConfig(Mode mode = Mode::Default) : mode_{mode} {}
+
+  std::unique_ptr<Config> Clone() const override {
+    return std::make_unique<RmsNormConfig>(*this);
+  }
+
+  bool requires_config_aware_provider() const override {
+    return mode_ != Mode::Default;
+  }
+
+  static Mode ModeFrom(const Config& config) {
+    const auto* rms_config = dynamic_cast<const RmsNormConfig*>(&config);
+    return rms_config ? rms_config->mode_ : Mode::Default;
+  }
+
+ private:
+  Mode mode_;
+};
 
 class RmsNorm : public Operator<RmsNorm> {
  public:
@@ -82,6 +106,16 @@ class RmsNorm : public Operator<RmsNorm> {
   Tensor::Size batch_size_{0};
 
   Tensor::Size nhead_{1};
+};
+
+template <>
+struct CacheKeyBuilder<RmsNorm> {
+  template <typename... Args>
+  detail::CacheKey operator()(const Config& config, const Args&... args) const {
+    return detail::CacheKey::Build(
+        config.implementation_index(),
+        static_cast<int>(RmsNormConfig::ModeFrom(config)), args...);
+  }
 };
 
 }  // namespace infini::ops

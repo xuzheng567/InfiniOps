@@ -472,6 +472,9 @@ if(WITH_METAX)
         ".*/native/cuda/(hygon|iluvatar|mars|moore|nvidia|thead)/.*")
 
     set_source_files_properties(${METAX_SOURCES} PROPERTIES LANGUAGE CXX)
+    set_property(SOURCE
+        native/cuda/metax/ops/rms_norm/normalize_then_scale.maca
+        APPEND PROPERTY COMPILE_OPTIONS -O2 -ffp-contract=off)
 
     target_compile_definitions(infiniops PRIVATE WITH_METAX=1)
     target_compile_options(infiniops PRIVATE "-x" "maca")
