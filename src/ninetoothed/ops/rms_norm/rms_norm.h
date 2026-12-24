@@ -78,7 +78,11 @@ class Operator<RmsNorm, Device::Type::kNvidia, 9> : public RmsNorm {
     auto result = launch_infini_ops_ninetoothed_rms_norm(
         static_cast<NineToothedStream>(stream_), input_tensor, weight_tensor,
         eps_tensor, out_tensor, num_normalized_elements_tensor,
-        static_cast<int>(out.ndim()), 1, dtype_index, dtype_index, dtype_index);
+        static_cast<int>(out.ndim()), 1, dtype_index, dtype_index, dtype_index
+#ifdef WITH_METAX
+        , out.size(-1) <= 128 ? 128 : out.size(-1) <= 1024 ? 1024 : 8192
+#endif
+        );
 
     assert(result == 0 && "NineToothed `RmsNorm` launch failed");
   }
