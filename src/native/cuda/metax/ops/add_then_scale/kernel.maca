@@ -1,0 +1,48 @@
+#include <cuda_bf16.h>
+#include <maca.h>
+
+#include <stdexcept>
+
+#include "native/cuda/metax/ops/add_then_scale/kernel.h"
+
+namespace infini::ops {
+namespace {
+
+using BF16 = __maca_bfloat16;
+
+__device__ float RoundBf16(float value) {
+  return __bfloat162float(__float2bfloat16(value));
+}
+
+__global__ void AddThenScaleKernel(BF16* hidden, const BF16* residual,
+                                   const BF16* scale, size_t count) {
+  const size_t index =
+      static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    // Match the intermediate BF16 write in the separate Add and Mul kernels.
+    const float sum = RoundBf16(__bfloat162float(hidden[index]) +
+                                __bfloat162float(residual[index]));
+    hidden[index] = __float2bfloat16(sum * __bfloat162float(*scale));
+  }
+}
+
+}  // namespace
+
+void Operator<AddThenScale, Device::Type::kMetax>::operator()(
+    Tensor hidden, const Tensor residual, const Tensor scale) const {
+  const auto count = hidden.numel();
+  if (!count) return;
+  constexpr unsigned threads = 256;
+  const auto blocks = (count + threads - 1) / threads;
+  AddThenScaleKernel<<<blocks, threads, 0, static_cast<mcStream_t>(stream_)>>>(
+      static_cast<BF16*>(hidden.data()),
+      static_cast<const BF16*>(residual.data()),
+      static_cast<const BF16*>(scale.data()), count);
+  const auto status = mcGetLastError();
+  if (status != mcSuccess) {
+    throw std::runtime_error("MetaX AddThenScale failed: " +
+                             std::to_string(status));
+  }
+}
+
+}  // namespace infini::ops

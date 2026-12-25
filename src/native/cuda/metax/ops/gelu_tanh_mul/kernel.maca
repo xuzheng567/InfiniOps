@@ -1,0 +1,48 @@
+#include <cuda_bf16.h>
+#include <maca.h>
+
+#include <stdexcept>
+
+#include "native/cuda/metax/ops/gelu_tanh_mul/kernel.h"
+
+namespace infini::ops {
+namespace {
+
+using BF16 = __maca_bfloat16;
+
+__device__ float RoundBf16(float value) {
+  return __bfloat162float(__float2bfloat16(value));
+}
+
+__global__ void GeluTanhMulKernel(BF16* gate, const BF16* up, size_t count) {
+  const size_t index =
+      static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const float value = __bfloat162float(gate[index]);
+    const float inner =
+        0.7978845608028654f * (value + 0.044715f * value * value * value);
+    // Preserve the BF16 rounding between the original Gelu and Mul calls.
+    const float activation = RoundBf16(0.5f * value * (1.0f + tanhf(inner)));
+    gate[index] = __float2bfloat16(activation * __bfloat162float(up[index]));
+  }
+}
+
+}  // namespace
+
+void Operator<GeluTanhMul, Device::Type::kMetax>::operator()(
+    Tensor gate, const Tensor up) const {
+  const auto count = gate.numel();
+  if (!count) return;
+  constexpr unsigned threads = 256;
+  const auto blocks = (count + threads - 1) / threads;
+  GeluTanhMulKernel<<<blocks, threads, 0, static_cast<mcStream_t>(stream_)>>>(
+      static_cast<BF16*>(gate.data()), static_cast<const BF16*>(up.data()),
+      count);
+  const auto status = mcGetLastError();
+  if (status != mcSuccess) {
+    throw std::runtime_error("MetaX GeluTanhMul failed: " +
+                             std::to_string(status));
+  }
+}
+
+}  // namespace infini::ops
