@@ -1,8 +1,7 @@
 #include <cuda_bf16.h>
 #include <maca.h>
 
-#include <stdexcept>
-
+#include "common/contract.h"
 #include "native/cuda/metax/ops/gelu_tanh_mul/kernel.h"
 
 namespace infini::ops {
@@ -40,8 +39,7 @@ void Operator<GeluTanhMul, Device::Type::kMetax>::operator()(
       count);
   const auto status = mcGetLastError();
   if (status != mcSuccess) {
-    throw std::runtime_error("MetaX GeluTanhMul failed: " +
-                             std::to_string(status));
+    INFINI_OPS_INVALID("MetaX GeluTanhMul kernel launch failed");
   }
 }
 

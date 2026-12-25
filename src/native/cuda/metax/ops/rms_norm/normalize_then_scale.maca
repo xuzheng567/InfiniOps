@@ -1,11 +1,10 @@
-#include <cub/block/block_reduce.cuh>
 #include <cuda_bf16.h>
 #include <maca.h>
 
 #include <cstddef>
-#include <stdexcept>
-#include <string>
+#include <cub/block/block_reduce.cuh>
 
+#include "common/contract.h"
 #include "tensor.h"
 
 namespace infini::ops::metax {
@@ -50,8 +49,7 @@ void LaunchRmsNormNormalizeThenScale(const Tensor input, const Tensor weight,
       static_cast<BFloat*>(out.data()), width, eps);
   const auto status = mcGetLastError();
   if (status != mcSuccess) {
-    throw std::runtime_error("MetaX RMS normalization failed: " +
-                             std::to_string(status));
+    INFINI_OPS_INVALID("MetaX RMS normalization kernel launch failed");
   }
 }
 

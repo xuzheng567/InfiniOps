@@ -1,8 +1,7 @@
 #include <cuda_bf16.h>
 #include <maca.h>
 
-#include <stdexcept>
-
+#include "common/contract.h"
 #include "native/cuda/metax/ops/add_then_scale/kernel.h"
 
 namespace infini::ops {
@@ -40,8 +39,7 @@ void Operator<AddThenScale, Device::Type::kMetax>::operator()(
       static_cast<const BF16*>(scale.data()), count);
   const auto status = mcGetLastError();
   if (status != mcSuccess) {
-    throw std::runtime_error("MetaX AddThenScale failed: " +
-                             std::to_string(status));
+    INFINI_OPS_INVALID("MetaX AddThenScale kernel launch failed");
   }
 }
 
