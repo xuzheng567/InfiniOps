@@ -29,7 +29,7 @@ __device__ __forceinline__ TCompute SumSquared(const TData* data_ptr,
 }  // namespace
 
 template <unsigned int block_size, Device::Type kDev, typename TCompute,
-          typename TData, typename TWeight>
+          typename TData, typename TWeight, bool normalize_then_scale = false>
 __global__ void RmsNormKernel(TData* __restrict__ y, int64_t stride_y_batch,
                               int64_t stride_y_nhead,
                               const TData* __restrict__ x,
@@ -47,15 +47,23 @@ __global__ void RmsNormKernel(TData* __restrict__ y, int64_t stride_y_batch,
 
   __shared__ TCompute rms;
   if (threadIdx.x == 0) {
-    rms = Caster<kDev>::template Cast<TCompute>(
-        rsqrtf(ss / Caster<kDev>::template Cast<TCompute>(dim) + epsilon));
+    const auto mean = ss / Caster<kDev>::template Cast<TCompute>(dim) + epsilon;
+    if constexpr (normalize_then_scale) {
+      rms = powf(mean, -0.5f);
+    } else {
+      rms = Caster<kDev>::template Cast<TCompute>(rsqrtf(mean));
+    }
   }
   __syncthreads();
 
   for (size_t i = threadIdx.x; i < dim; i += block_size) {
-    y_ptr[i] = Caster<kDev>::template Cast<TData>(
-        Caster<kDev>::template Cast<TCompute>(x_ptr[i]) *
-        Caster<kDev>::template Cast<TCompute>(w_ptr[i]) * rms);
+    const auto x_value = Caster<kDev>::template Cast<TCompute>(x_ptr[i]);
+    const auto weight = Caster<kDev>::template Cast<TCompute>(w_ptr[i]);
+    if constexpr (normalize_then_scale) {
+      y_ptr[i] = Caster<kDev>::template Cast<TData>((x_value * rms) * weight);
+    } else {
+      y_ptr[i] = Caster<kDev>::template Cast<TData>(x_value * weight * rms);
+    }
   }
 }
 

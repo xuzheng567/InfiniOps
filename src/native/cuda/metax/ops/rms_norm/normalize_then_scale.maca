@@ -2,51 +2,26 @@
 #include <maca.h>
 
 #include <cstddef>
-#include <cub/block/block_reduce.cuh>
 
 #include "common/contract.h"
+#include "native/cuda/metax/caster.cuh"
+#include "native/cuda/ops/rms_norm/kernel.cuh"
 #include "tensor.h"
 
 namespace infini::ops::metax {
-namespace {
-
-constexpr unsigned kThreads = 256;
-using BFloat = __maca_bfloat16;
-
-__global__ void NormalizeThenScale(const BFloat* input, const BFloat* weight,
-                                   BFloat* output, size_t width, float eps) {
-  using Reduction = cub::BlockReduce<float, kThreads>;
-  __shared__ Reduction::TempStorage scratch;
-  __shared__ float inverse_rms;
-  const size_t offset = static_cast<size_t>(blockIdx.x) * width;
-  float square_sum = 0.0f;
-  for (size_t i = threadIdx.x; i < width; i += blockDim.x) {
-    const float value = __bfloat162float(input[offset + i]);
-    square_sum += value * value;
-  }
-  const float sum = Reduction(scratch).Sum(square_sum);
-  if (threadIdx.x == 0) {
-    inverse_rms = powf(sum / static_cast<float>(width) + eps, -0.5f);
-  }
-  __syncthreads();
-  for (size_t i = threadIdx.x; i < width; i += blockDim.x) {
-    const float normalized = __bfloat162float(input[offset + i]) * inverse_rms;
-    output[offset + i] =
-        __float2bfloat16(normalized * __bfloat162float(weight[i]));
-  }
-}
-
-}  // namespace
-
 void LaunchRmsNormNormalizeThenScale(const Tensor input, const Tensor weight,
                                      float eps, Tensor out, void* stream) {
   const size_t width = input.size(-1);
   const size_t rows = input.numel() / width;
   if (rows == 0) return;
-  NormalizeThenScale<<<rows, kThreads, 0, static_cast<mcStream_t>(stream)>>>(
-      static_cast<const BFloat*>(input.data()),
-      static_cast<const BFloat*>(weight.data()),
-      static_cast<BFloat*>(out.data()), width, eps);
+  // Keep the reduction tree fixed for the ordered BF16 mode.
+  constexpr unsigned kThreads = 256;
+  using BFloat = __maca_bfloat16;
+  RmsNormKernel<kThreads, Device::Type::kMetax, float, BFloat, BFloat, true>
+      <<<rows, kThreads, 0, static_cast<mcStream_t>(stream)>>>(
+          static_cast<BFloat*>(out.data()), width, width,
+          static_cast<const BFloat*>(input.data()), width, width,
+          static_cast<const BFloat*>(weight.data()), 1, width, eps);
   const auto status = mcGetLastError();
   if (status != mcSuccess) {
     INFINI_OPS_INVALID("MetaX RMS normalization kernel launch failed");
