@@ -2,6 +2,7 @@
 #include <maca.h>
 
 #include <cstddef>
+#include <cstdint>
 
 #include "common/contract.h"
 #include "native/cuda/metax/caster.cuh"
@@ -9,19 +10,96 @@
 #include "tensor.h"
 
 namespace infini::ops::metax {
+namespace {
+
+using BF16 = __maca_bfloat16;
+constexpr int kPackSize = 4;
+constexpr int kBlockSize = 256;
+
+struct alignas(8) Bf16Pack {
+  BF16 value[kPackSize];
+};
+
+// Keep four adjacent values in each lane. Combining neighboring partials
+// first avoids the different FP32 association of the generic block reduction.
+template <int kLanes>
+__global__ void PackedRmsNorm(const BF16* input, const BF16* weight, BF16* out,
+                              size_t rows, size_t width, float eps) {
+  const size_t row = blockIdx.x * blockDim.y + threadIdx.y;
+  if (row >= rows) return;
+
+  const auto* x = reinterpret_cast<const Bf16Pack*>(input + row * width);
+  const auto* w = reinterpret_cast<const Bf16Pack*>(weight);
+  auto* y = reinterpret_cast<Bf16Pack*>(out + row * width);
+  const size_t packs = width / kPackSize;
+  float sum = 0.0f;
+  for (size_t i = threadIdx.x; i < packs; i += kLanes) {
+    const auto v = x[i];
+#pragma unroll
+    for (int k = 0; k < kPackSize; ++k) {
+      const float f = __bfloat162float(v.value[k]);
+      sum += f * f;
+    }
+  }
+#pragma unroll
+  for (int delta = 1; delta < kLanes; delta *= 2) {
+    sum += __shfl_down(sum, delta, kLanes);
+  }
+  const float inv_width = static_cast<float>(1.0 / static_cast<double>(width));
+  const float scale = __shfl(rsqrtf(sum * inv_width + eps), 0, kLanes);
+
+  // Round to BF16 only after normalization and the learned scale.
+  for (size_t i = threadIdx.x; i < packs; i += kLanes) {
+    const auto v = x[i];
+    const auto gain = w[i];
+    Bf16Pack result;
+#pragma unroll
+    for (int k = 0; k < kPackSize; ++k) {
+      const float normalized = __bfloat162float(v.value[k]) * scale;
+      result.value[k] =
+          __float2bfloat16(normalized * __bfloat162float(gain.value[k]));
+    }
+    y[i] = result;
+  }
+}
+
+template <int kLanes>
+void LaunchPacked(const Tensor input, const Tensor weight, Tensor out,
+                  size_t rows, size_t width, float eps, void* stream) {
+  constexpr int kRows = kBlockSize / kLanes;
+  PackedRmsNorm<kLanes><<<(rows + kRows - 1) / kRows, dim3(kLanes, kRows), 0,
+                           static_cast<mcStream_t>(stream)>>>(
+      static_cast<const BF16*>(input.data()),
+      static_cast<const BF16*>(weight.data()), static_cast<BF16*>(out.data()),
+      rows, width, eps);
+}
+
+bool PackAligned(const Tensor tensor) {
+  return reinterpret_cast<uintptr_t>(tensor.data()) % alignof(Bf16Pack) == 0;
+}
+
+}  // namespace
+
 void LaunchRmsNormNormalizeThenScale(const Tensor input, const Tensor weight,
                                      float eps, Tensor out, void* stream) {
   const size_t width = input.size(-1);
   const size_t rows = input.numel() / width;
   if (rows == 0) return;
-  // Keep the reduction tree fixed for the ordered BF16 mode.
-  constexpr unsigned kThreads = 256;
-  using BFloat = __maca_bfloat16;
-  RmsNormKernel<kThreads, Device::Type::kMetax, float, BFloat, BFloat, true>
-      <<<rows, kThreads, 0, static_cast<mcStream_t>(stream)>>>(
-          static_cast<BFloat*>(out.data()), width, width,
-          static_cast<const BFloat*>(input.data()), width, width,
-          static_cast<const BFloat*>(weight.data()), 1, width, eps);
+  const bool packed = width >= kBlockSize && width % kPackSize == 0 &&
+                      PackAligned(input) && PackAligned(weight) && PackAligned(out);
+  // Short rows can share a wave when there are enough independent rows.
+  if (packed && width <= kBlockSize && rows >= kBlockSize) {
+    LaunchPacked<16>(input, weight, out, rows, width, eps, stream);
+  } else if (packed) {
+    LaunchPacked<64>(input, weight, out, rows, width, eps, stream);
+  } else {
+    constexpr unsigned kThreads = 256;
+    RmsNormKernel<kThreads, Device::Type::kMetax, float, BF16, BF16, true>
+        <<<rows, kThreads, 0, static_cast<mcStream_t>(stream)>>>(
+            static_cast<BF16*>(out.data()), width, width,
+            static_cast<const BF16*>(input.data()), width, width,
+            static_cast<const BF16*>(weight.data()), 1, width, eps);
+  }
   const auto status = mcGetLastError();
   if (status != mcSuccess) {
     INFINI_OPS_INVALID("MetaX RMS normalization kernel launch failed");

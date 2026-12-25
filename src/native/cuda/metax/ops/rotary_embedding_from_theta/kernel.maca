@@ -26,7 +26,11 @@ __global__ void RotateFromTheta(BFloat* values, const int64_t* positions,
 
   const size_t pair = index % active_pairs;
   const size_t head = index / active_pairs;
-  const float inverse_frequency = 1.0f / powf(theta, 2.0f * pair / head_dim);
+  // Round the power to FP32 before taking its reciprocal. A single ULP
+  // in the frequency can change the BF16 sine or cosine at later positions.
+  const float denominator =
+      static_cast<float>(pow(static_cast<double>(theta), 2.0 * pair / head_dim));
+  const float inverse_frequency = 1.0f / denominator;
   const float angle =
       static_cast<float>(positions[head / heads]) * inverse_frequency;
   const float cosine = RoundBf16(cosf(angle));
